@@ -1,0 +1,11 @@
+{
+  "id": "pack_01_cinema_realism",
+  "name": "电影实拍暗奢杂志风",
+  "version": "1.0.0",
+  "aspectRatios": ["3:4", "9:16"],
+  "defaultResolution": { "width": 1080, "height": 1440 },
+  "fps": 50,
+  "recommendedDurationSec": 21.0,
+  "recommendedScenes": 8,
+  "styleKeywords": ["dark charcoal matte", "45-degree soft window light", "editorial serif typography", "zero black fadeout"]
+}

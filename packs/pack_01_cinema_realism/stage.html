@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>pack_01_cinema_realism — 参数化 50fps 电影杂志舞台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1080px; height: 1440px; overflow: hidden;
+    background: var(--bg, #0A0B0D); color: var(--text, #F6F3EC);
+    font-family: "Georgia", "Playfair Display", "Source Han Sans CN", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--bg, #0A0B0D); }
+  .scene { position: absolute; inset: 0; display: none; overflow: hidden; }
+  .scene.active { display: block; }
+  .vid-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 50%; }
+  .grad-top { position: absolute; inset: 0 0 auto 0; height: 420px; background: linear-gradient(180deg, rgba(7,8,10,0.62) 0%, rgba(7,8,10,0.18) 55%, rgba(7,8,10,0) 100%); pointer-events: none; }
+  .vignette { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 56%, rgba(0,0,0,0.38) 100%); pointer-events: none; z-index: 40; }
+
+  .top-typo { position: absolute; top: 84px; left: 60px; right: 60px; text-align: center; z-index: 20; }
+  .kicker { font-size: 24px; letter-spacing: 0.28em; color: var(--accent, #D4A56A); text-shadow: 0 4px 18px rgba(0,0,0,0.72); margin-bottom: 12px; }
+  .title-en { font-family: "Georgia", "Playfair Display", serif; font-size: 58px; letter-spacing: 0.16em; color: var(--text, #F6F3EC); text-shadow: 0 6px 26px rgba(0,0,0,0.75); line-height: 1.12; }
+  .title-cn { font-size: 62px; font-weight: 300; letter-spacing: 0.20em; color: var(--text, #F6F3EC); text-shadow: 0 6px 30px rgba(0,0,0,0.78); margin-top: 10px; line-height: 1.18; }
+  .hairline { width: 112px; height: 1.5px; background: linear-gradient(90deg, transparent, var(--accent, #D4A56A), transparent); margin: 18px auto 0; }
+
+  .pulse-glow {
+    position: absolute; left: 50%; top: 56%; width: 680px; height: 680px;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, rgba(212,155,82,0.28) 0%, rgba(212,155,82,0.07) 44%, transparent 72%);
+    mix-blend-mode: screen; pointer-events: none; z-index: 12; opacity: 0;
+  }
+
+  /* 0° 水平平拍结尾巨幅杂志海报排版（绝不加结尾淡黑遮罩） */
+  .mag-wrap { position: absolute; top: 76px; left: 60px; right: 60px; text-align: center; z-index: 25; }
+  .mag-kicker { font-size: 26px; letter-spacing: 0.44em; color: var(--muted, #CFC6B4); margin-bottom: 18px; opacity: 0; }
+  .mag-line { font-family: "Georgia", "Playfair Display", serif; font-size: 128px; line-height: 0.92; letter-spacing: 0.06em; color: var(--text, #F5F0E7); text-shadow: 0 10px 36px rgba(0,0,0,0.58); opacity: 0; }
+  .mag-meta { margin-top: 26px; font-size: 23px; letter-spacing: 0.25em; color: var(--accent, #D9AA6E); opacity: 0; }
+  .mag-notes { margin-top: 10px; font-family: "Georgia", serif; font-style: italic; font-size: 26px; letter-spacing: 0.08em; color: var(--muted, #CFCBC2); opacity: 0; }
+  .mag-cn { margin-top: 18px; font-size: 36px; font-weight: 300; letter-spacing: 0.28em; color: var(--text, #F2EDE4); opacity: 0; }
+
+  #flash-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 60; opacity: 0; background: #08090B; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="scene-host"></div>
+  <div class="vignette"></div>
+  <div id="flash-overlay"></div>
+</div>
+
+<script>
+let CFG = { fps: 50, width: 1080, height: 1440, durationSec: 21.0, scenes: [], frameCounts: {}, paths: {} };
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const easeOut = (x) => 1 - Math.pow(1 - clamp01(x), 3);
+const pad4 = (n) => String(Math.max(1, n)).padStart(4, '0');
+
+function escapeHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+window.applyConfig = function(cfg) {
+  CFG = cfg;
+  const w = cfg.width || 1080, h = cfg.height || 1440;
+  document.documentElement.style.width = w + 'px';
+  document.documentElement.style.height = h + 'px';
+  document.body.style.width = w + 'px';
+  document.body.style.height = h + 'px';
+  if (cfg.palette) {
+    for (const [k, v] of Object.entries(cfg.palette)) {
+      document.documentElement.style.setProperty(`--${k}`, v);
+    }
+  }
+  const host = document.getElementById('scene-host');
+  host.innerHTML = '';
+  const fp = cfg.finalePoster || {};
+
+  for (const sc of cfg.scenes || []) {
+    const div = document.createElement('div');
+    div.className = 'scene';
+    div.id = `sc-${sc.id}`;
+    const pos = sc.objectPosition || '50% 50%';
+    if (sc.isFinale) {
+      const linesHtml = (fp.lines || ['BRAND', 'TITLE']).map((ln, idx) => `<div class="mag-line" id="mag-l-${idx}">${escapeHtml(ln)}</div>`).join('');
+      div.innerHTML = `
+        <img id="img-${sc.id}" class="vid-frame" style="object-position:${pos};" />
+        <div class="mag-wrap">
+          <div class="mag-kicker" id="mag-k">${escapeHtml(fp.kicker || '')}</div>
+          ${linesHtml}
+          <div class="mag-meta" id="mag-m">${escapeHtml(fp.meta || '')}</div>
+          <div class="mag-notes" id="mag-n">${escapeHtml(fp.notes || '')}</div>
+          <div class="mag-cn" id="mag-c">${escapeHtml(fp.subtitle || '')}</div>
+        </div>`;
+    } else {
+      div.innerHTML = `
+        <img id="img-${sc.id}" class="vid-frame" style="object-position:${pos};" />
+        <div class="grad-top"></div>
+        ${sc.pulseGlow ? `<div class="pulse-glow" id="glow-${sc.id}"></div>` : ''}
+        <div class="top-typo" id="typo-${sc.id}">
+          ${sc.kicker ? `<div class="kicker">${escapeHtml(sc.kicker)}</div>` : ''}
+          ${sc.titleEn ? `<div class="title-en">${escapeHtml(sc.titleEn)}</div>` : ''}
+          ${sc.titleCn ? `<div class="title-cn">${escapeHtml(sc.titleCn)}</div>` : ''}
+          <div class="hairline" id="line-${sc.id}"></div>
+        </div>`;
+    }
+    host.appendChild(div);
+  }
+  window.renderFrame(0);
+};
+
+window.renderFrame = function(frameIdx) {
+  const fps = CFG.fps || 50;
+  const t = frameIdx / fps;
+  const scenes = CFG.scenes || [];
+  if (!scenes.length) return;
+
+  let active = scenes[scenes.length - 1];
+  for (const sc of scenes) {
+    if (t >= sc.start && t < sc.end) { active = sc; break; }
+  }
+  for (const el of document.querySelectorAll('.scene')) {
+    el.classList.toggle('active', el.id === `sc-${active.id}`);
+  }
+
+  const lt = Math.max(0, t - active.start);
+  const dur = Math.max(0.05, active.end - active.start);
+  const p = clamp01(lt / dur);
+
+  // 设置帧序列图片或静帧兜底
+  const img = document.getElementById(`img-${active.id}`);
+  const maxC = (CFG.frameCounts && CFG.frameCounts[active.id]) || 0;
+  const seqPath = (CFG.paths && CFG.paths.framesSeqDir ? CFG.paths.framesSeqDir.replace(/^\.\//, '') : '04_stage/frames_seq');
+  const stillsPath = (CFG.paths && CFG.paths.stillsDir ? CFG.paths.stillsDir.replace(/^\.\//, '') : '01_stills');
+  const src = (window.USE_SEQ && maxC > 0)
+    ? `./${seqPath}/${active.id}/f_${pad4(Math.min(maxC, Math.floor(p * maxC) + 1))}.jpg`
+    : `./${stillsPath}/${active.stillFallback || ''}`;
+  if (img && img.dataset.cur !== src) { img.src = src; img.dataset.cur = src; }
+  if (img) {
+    const scTo = Number(active.scaleTo || 1.0);
+    img.style.transform = `scale(${(1.0 + p * (scTo - 1.0)).toFixed(4)})`;
+  }
+
+  // 过渡微暗闪（仅用于镜头切换，结尾绝不淡黑！）
+  const flash = document.getElementById('flash-overlay');
+  let fOp = 0;
+  if (active.flashIn && lt < 0.16) fOp = Math.max(fOp, (1 - lt / 0.16) * 0.68);
+  if (!active.isFinale && active.flashOut && lt > dur - 0.15) fOp = Math.max(fOp, ((lt - (dur - 0.15)) / 0.15) * 0.72);
+  flash.style.opacity = fOp.toFixed(3);
+
+  if (active.isFinale) {
+    const fp = CFG.finalePoster || {};
+    const r0 = Number(fp.revealStartSec ?? 2.55);
+    const anim = (id, startAt, adur = 0.5) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const e = easeOut((lt - startAt) / adur);
+      el.style.opacity = e.toFixed(3);
+      el.style.transform = `translateY(${((1 - e) * 20).toFixed(1)}px)`;
+    };
+    anim('mag-k', r0, 0.45);
+    const lines = fp.lines || [];
+    lines.forEach((_, i) => anim(`mag-l-${i}`, r0 + 0.15 * (i + 1), 0.55));
+    const after = r0 + 0.15 * lines.length + 0.25;
+    anim('mag-m', after, 0.5);
+    anim('mag-n', after + 0.16, 0.5);
+    anim('mag-c', after + 0.34, 0.55);
+  } else {
+    const typo = document.getElementById(`typo-${active.id}`);
+    if (typo) {
+      const e = easeOut(lt / 0.52);
+      typo.style.opacity = e.toFixed(3);
+      typo.style.transform = `translateY(${((1 - e) * 22).toFixed(1)}px)`;
+    }
+    if (active.pulseGlow) {
+      const glow = document.getElementById(`glow-${active.id}`);
+      const gp = clamp01((lt - 1.2) / 0.75);
+      if (glow) glow.style.opacity = (gp * (0.72 + 0.28 * Math.sin((lt - 1.2) * 5.2))).toFixed(3);
+      const ln = document.getElementById(`line-${active.id}`);
+      if (ln) ln.style.width = `${(112 + gp * 130).toFixed(0)}px`;
+    }
+  }
+};
+</script>
+</body>
+</html>
