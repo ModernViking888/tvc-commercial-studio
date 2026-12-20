@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TVC Commercial Studio · Web Audio 三轨独立混音试听台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0B0C0E; color: #F0ECE4; font-family: 'Microsoft YaHei UI', 'PingFang SC', sans-serif; min-height: 100vh; padding: 20px 28px; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 14px; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
+  .kicker { font-size: 12px; letter-spacing: 0.24em; color: #D4A56A; margin-bottom: 6px; }
+  h1 { font-size: 22px; font-weight: 400; }
+  .badge { font-size: 12px; color: #A7F3D0; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.36); padding: 6px 14px; border-radius: 999px; }
+  .main { display: grid; grid-template-columns: 420px 1fr; gap: 28px; align-items: start; }
+  .box { background: #121418; border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 14px; }
+  video { width: 100%; border-radius: 10px; background: #000; display: block; }
+  .controls { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .btn { background: #D4A56A; color: #0B0C0E; border: none; border-radius: 8px; padding: 9px 16px; font-weight: 700; cursor: pointer; }
+  .btn.alt { background: #262930; color: #EAE6DF; }
+  .time { font-family: Consolas, monospace; font-size: 13px; color: #B4B6BA; margin-left: auto; }
+  .seek { width: 100%; margin-top: 10px; accent-color: #D4A56A; cursor: pointer; }
+  .mixer { margin-top: 12px; background: #181B21; border: 1px solid rgba(212,165,106,0.32); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+  .lbl { width: 120px; font-weight: 600; flex-shrink: 0; }
+  .row input[type="range"] { flex: 1; accent-color: #D4A56A; }
+  .val { width: 44px; text-align: right; font-family: Consolas, monospace; color: #E4BC86; }
+  .mute { background: rgba(255,255,255,0.08); color: #CBD5E0; border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; }
+  .recipe { margin-top: 12px; font-family: Consolas, monospace; font-size: 12.5px; color: #D4A56A; background: rgba(212,165,106,0.1); border-radius: 8px; padding: 10px 12px; line-height: 1.5; }
+  .note { margin-top: 14px; font-size: 13px; color: #B7BCC8; line-height: 1.65; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="kicker">TVC COMMERCIAL STUDIO · WEB AUDIO 3-STEM CONSOLE</div>
+      <h1>三轨独立混音试听台（背景音乐 × 电影回响旁白 × 原生 ASMR）</h1>
+    </div>
+    <div class="badge">采样级锁相 · 零漂移零卡顿 · 满意后 2 秒无损封片</div>
+  </header>
+
+  <div class="main">
+    <div class="box">
+      <video id="vid" src="./preview_video_muted.mp4" muted playsinline preload="auto"></video>
+      <div class="controls">
+        <button class="btn" id="btnPlay">▶ 播放 / 暂停</button>
+        <button class="btn alt" id="btnRestart">↺ 从头</button>
+        <span class="time" id="timeTxt">0.0s</span>
+      </div>
+      <input id="seek" class="seek" type="range" min="0" max="21" step="0.05" value="0" />
+    </div>
+
+    <div class="box">
+      <div class="mixer">
+        <div class="row">
+          <span class="lbl">🎵 背景音乐</span>
+          <input id="bgmVol" type="range" min="0" max="100" value="100" />
+          <span class="val" id="bgmPct">100%</span>
+        </div>
+        <div class="row">
+          <span class="lbl">🎙️ 电影旁白</span>
+          <input id="voVol" type="range" min="0" max="100" value="95" />
+          <span class="val" id="voPct">95%</span>
+        </div>
+        <div class="row">
+          <span class="lbl">🎧 原生 ASMR</span>
+          <input id="asmrVol" type="range" min="0" max="100" value="10" />
+          <span class="val" id="asmrPct">10%</span>
+          <button class="mute" id="btnMute">归零</button>
+        </div>
+      </div>
+      <div class="recipe" id="recipeBar"></div>
+      <div class="note">
+        使用 <b>Web Audio API</b> 对三条物理独立轨进行采样级同步启动，彻底消除多 <code>&lt;audio&gt;</code> 标签时钟漂移导致的 10 秒卡顿。调满意后将上方配方参数传入 <code>scripts/mix_three_stems.mjs</code> 即可 2 秒无损封片（<code>-14 LUFS</code>）。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const vid = document.getElementById('vid');
+const seek = document.getElementById('seek');
+const timeTxt = document.getElementById('timeTxt');
+const bgmVol = document.getElementById('bgmVol');
+const voVol = document.getElementById('voVol');
+const asmrVol = document.getElementById('asmrVol');
+const recipeBar = document.getElementById('recipeBar');
+
+let ctx = null, gBgm = null, gVo = null, gAsmr = null;
+let sBgm = null, sVo = null, sAsmr = null;
+let playing = false, seq = 0;
+const cache = new Map();
+
+const STEMS = {
+  bgm: './pure_bgm_active.mp3',
+  vo: './vo_us_male_reverb.mp3',
+  asmr: './pure_asmr_only.mp3',
+};
+
+function ensureCtx() {
+  if (!ctx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    ctx = new Ctx();
+    gBgm = ctx.createGain(); gVo = ctx.createGain(); gAsmr = ctx.createGain();
+    gBgm.connect(ctx.destination); gVo.connect(ctx.destination); gAsmr.connect(ctx.destination);
+    syncVol();
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+}
+
+async function loadBuf(url) {
+  if (cache.has(url)) return cache.get(url);
+  ensureCtx();
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const b = await ctx.decodeAudioData(await r.arrayBuffer());
+    cache.set(url, b);
+    return b;
+  } catch { return null; }
+}
+
+function stopNodes() {
+  for (const s of [sBgm, sVo, sAsmr]) { if (s) { try { s.stop(); s.disconnect(); } catch {} } }
+  sBgm = sVo = sAsmr = null;
+}
+
+function syncVol() {
+  if (gBgm) gBgm.gain.setTargetAtTime(bgmVol.value / 100, ctx.currentTime, 0.015);
+  if (gVo) gVo.gain.setTargetAtTime(voVol.value / 100, ctx.currentTime, 0.015);
+  if (gAsmr) gAsmr.gain.setTargetAtTime(asmrVol.value / 100, ctx.currentTime, 0.015);
+  document.getElementById('bgmPct').textContent = `${bgmVol.value}%`;
+  document.getElementById('voPct').textContent = `${voVol.value}%`;
+  document.getElementById('asmrPct').textContent = `${asmrVol.value}%`;
+  recipeBar.textContent = `当前配方：--bgmVol ${(bgmVol.value/100).toFixed(2)} --voVol ${(voVol.value/100).toFixed(2)} --asmrVol ${(asmrVol.value/100).toFixed(2)}`;
+}
+
+async function playAt(offset) {
+  const my = ++seq;
+  ensureCtx();
+  stopNodes();
+  const [bBgm, bVo, bAsmr] = await Promise.all([loadBuf(STEMS.bgm), loadBuf(STEMS.vo), loadBuf(STEMS.asmr)]);
+  if (my !== seq) return;
+  const maxDur = vid.duration || 21;
+  const t = Math.max(0, Math.min(maxDur - 0.05, offset));
+  vid.currentTime = t;
+  const now = ctx.currentTime + 0.03;
+  const spawn = (buf, gain) => {
+    if (!buf || t >= buf.duration) return null;
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.connect(gain); src.start(now, t);
+    return src;
+  };
+  sBgm = spawn(bBgm, gBgm);
+  sVo = spawn(bVo, gVo);
+  sAsmr = spawn(bAsmr, gAsmr);
+  playing = true;
+  await vid.play().catch(() => {});
+}
+
+function pauseAll() { seq++; playing = false; vid.pause(); stopNodes(); }
+
+bgmVol.oninput = syncVol; voVol.oninput = syncVol; asmrVol.oninput = syncVol;
+document.getElementById('btnMute').onclick = () => {
+  asmrVol.value = asmrVol.value === '0' ? '10' : '0';
+  document.getElementById('btnMute').textContent = asmrVol.value === '0' ? '恢复' : '归零';
+  syncVol();
+};
+document.getElementById('btnPlay').onclick = () => playing ? pauseAll() : playAt(vid.currentTime >= (vid.duration || 21) - 0.2 ? 0 : vid.currentTime);
+document.getElementById('btnRestart').onclick = () => playAt(0);
+seek.oninput = () => { const s = parseFloat(seek.value); vid.currentTime = s; if (playing) playAt(s); };
+vid.onloadedmetadata = () => { seek.max = vid.duration.toFixed(2); timeTxt.textContent = `0.0s / ${vid.duration.toFixed(1)}s`; };
+vid.ontimeupdate = () => { seek.value = vid.currentTime; timeTxt.textContent = `${vid.currentTime.toFixed(1)}s / ${(vid.duration || 21).toFixed(1)}s`; };
+vid.onended = pauseAll;
+syncVol();
+</script>
+</body>
+</html>
