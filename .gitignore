@@ -1,0 +1,24 @@
+# 忽略大体积视频产物、缓存帧序列、临时浏览器配置与本地密钥
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.m4a
+*.jpg
+*.jpeg
+*.png
+*.webp
+frames_seq/
+_render_frames*/
+_prof_*/
+_grid9_*/
+_tmp*/
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+Thumbs.db
+.env
+*.local.json
+tvc_config.json
